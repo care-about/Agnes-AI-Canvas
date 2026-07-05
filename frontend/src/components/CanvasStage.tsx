@@ -15,9 +15,10 @@ const MAX_SCALE = 5;
 
 interface CanvasStageProps {
   onCreateCard?: (rect: { x: number; y: number; width: number; height: number }) => void;
+  onCreateConnectedCard?: (sourceCardId: string, point: { x: number; y: number }) => void;
 }
 
-export function CanvasStage({ onCreateCard }: CanvasStageProps) {
+export function CanvasStage({ onCreateCard, onCreateConnectedCard }: CanvasStageProps) {
   const stageRef = React.useRef<any>(null);
   const containerRef = React.useRef<HTMLDivElement>(null);
   const [size, setSize] = React.useState({ width: 0, height: 0 });
@@ -135,10 +136,6 @@ export function CanvasStage({ onCreateCard }: CanvasStageProps) {
           y: (pos.y - canvas.y) / canvas.scale,
         });
       }
-
-      if (tool === "connect" && connectSource) {
-        endConnect();
-      }
     }
   };
 
@@ -190,8 +187,9 @@ export function CanvasStage({ onCreateCard }: CanvasStageProps) {
       }
     }
 
-    if (connectSource) {
-      // Released on empty area -> cancel connection.
+    if (connectSource && connectLine) {
+      // Released on empty area -> create a new card and connect it.
+      onCreateConnectedCard?.(connectSource, connectLine);
       endConnect();
     }
   };

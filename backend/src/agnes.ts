@@ -8,7 +8,7 @@ export interface AgnesImageRequest {
   response_format?: "url" | "b64_json";
   n?: number;
   extra_body?: {
-    image?: string; // base64 data URI
+    image?: string | string[]; // base64 data URI(s); Agnes expects an array
     strength?: number;
     [key: string]: unknown;
   };
@@ -64,19 +64,36 @@ export class AgnesClient {
     const body: Record<string, unknown> = {
       model: request.model || "agnes-image-2.1-flash",
       prompt: request.prompt.trim(),
-      negative_prompt: (request.negative_prompt || "").trim(),
       size: request.size || "1024x1024",
       n: request.n ?? 1,
     };
 
-    // Flatten extra_body into the main request body. Agnes API does not
-    // accept a nested `extra_body` object; extra fields must be top-level.
+    if (request.negative_prompt && request.negative_prompt.trim()) {
+      body.negative_prompt = request.negative_prompt.trim();
+    }
+
+    // Agnes Image 2.1 Flash docs:
+    // - `image` must be an array inside `extra_body`.
+    // - `response_format` must be inside `extra_body`, not top-level.
+    const extraBody: Record<string, unknown> = {};
     if (request.extra_body) {
       const extra = { ...request.extra_body };
       if (typeof extra.image === "string") {
-        extra.image = stripDataUriPrefix(extra.image);
+        extraBody.image = [stripDataUriPrefix(extra.image)];
+      } else if (Array.isArray(extra.image)) {
+        extraBody.image = extra.image.map(stripDataUriPrefix);
       }
-      Object.assign(body, extra);
+      // Preserve other extra fields (e.g. strength).
+      for (const [key, value] of Object.entries(extra)) {
+        if (key === "image") continue;
+        extraBody[key] = value;
+      }
+    }
+    if (request.response_format) {
+      extraBody.response_format = request.response_format;
+    }
+    if (Object.keys(extraBody).length > 0) {
+      body.extra_body = extraBody;
     }
 
     const response = await fetch(`${AGNES_BASE_URL}/images/generations`, {

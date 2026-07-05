@@ -14,6 +14,7 @@ import {
   getProject,
   createProject,
   createCard,
+  createConnection,
   deleteCard,
   deleteConnection,
   getConnections,
@@ -30,6 +31,7 @@ function AppContent() {
     setCanvas,
     setSelectedCardId,
     setConnections,
+    addConnection,
     removeCard,
     removeConnection,
     undo,
@@ -115,6 +117,33 @@ function AppContent() {
       setTool("select");
     } catch (err) {
       addToast(err instanceof Error ? err.message : "创建卡片失败", "error");
+    }
+  };
+
+  const handleCreateConnectedCard = async (
+    sourceCardId: string,
+    point: { x: number; y: number }
+  ) => {
+    if (!project) return;
+    try {
+      const width = 400;
+      const height = 300;
+      const newCard = await createCard(project.id, {
+        x: Math.round(point.x - width / 2),
+        y: Math.round(point.y - height / 2),
+        width,
+        height,
+        prompt: "",
+        type: "image",
+        params: { size: "1024x1024" },
+      });
+      addCard(newCard);
+      const conn = await createConnection(project.id, sourceCardId, newCard.id);
+      addConnection(conn);
+      setSelectedCardId(newCard.id);
+      setTool("select");
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : "创建连接卡片失败", "error");
     }
   };
 
@@ -208,7 +237,10 @@ function AppContent() {
       <div className="flex flex-1 overflow-hidden">
         <LeftToolbar />
         <CardList />
-        <CanvasStage onCreateCard={handleCreateCard} />
+        <CanvasStage
+          onCreateCard={handleCreateCard}
+          onCreateConnectedCard={handleCreateConnectedCard}
+        />
         <RightPanel />
       </div>
       <VideoPlayerModal />
