@@ -26,7 +26,7 @@ const imageSizes = [
 ];
 
 export function RightPanel() {
-  const { project, selectedCardId, cards, connections, updateCard: updateStoreCard } = useCanvasStore();
+  const { project, selectedCardId, cards, connections, updateCard: updateStoreCard, _updateCard } = useCanvasStore();
   const { addToast } = useToast();
   const [isGenerating, setIsGenerating] = React.useState(false);
 
@@ -95,6 +95,8 @@ export function RightPanel() {
       return;
     }
     setIsGenerating(true);
+    // Show immediate generating feedback in the UI.
+    _updateCard(card.id, { status: "generating", progress: 10 });
     try {
       const params: Record<string, unknown> = {};
 
@@ -130,9 +132,11 @@ export function RightPanel() {
           if (card.params.endImageDataUri) params.endImageDataUri = card.params.endImageDataUri;
         }
       }
-      await generateCard(project.id, card.id, params);
+      const updatedCard = await generateCard(project.id, card.id, params);
+      _updateCard(card.id, updatedCard);
       addToast("生成任务已提交", "success");
     } catch (err) {
+      _updateCard(card.id, { status: "failed", progress: 0 });
       addToast(err instanceof Error ? err.message : "生成失败", "error");
     } finally {
       setIsGenerating(false);
