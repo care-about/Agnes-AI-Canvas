@@ -1,0 +1,21 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+
+# Local test / scratch files
+/gen*.json
+/hu.json
+/huge_update.json
+/img_gen*.json
+/img_ref_gen.json
+/large_*.json
+/ref.png
+/resp.json
+/test-upload.png
+
+# Logs
+*.log
