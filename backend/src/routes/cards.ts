@@ -404,6 +404,27 @@ router.post("/:cardId/generate", async (req: Request, res: Response) => {
     return;
   }
 
+  // Rate-limit cooldown: if the last attempt failed due to Agnes rate limiting,
+  // reject rapid retries to avoid burning quota and confusing errors.
+  if (card.status === "failed" && card.error_message) {
+    const isRateLimit =
+      card.error_message.toLowerCase().includes("rate limit") ||
+      card.error_message.toLowerCase().includes("too many requests") ||
+      card.error_message.toLowerCase().includes("429");
+    if (isRateLimit) {
+      const updatedAt = new Date(card.updated_at).getTime();
+      const cooldownMs = card.type === "video" ? 60 * 1000 : 30 * 1000;
+      const remaining = cooldownMs - (Date.now() - updatedAt);
+      if (remaining > 0) {
+        res.status(429).json({
+          error: `Agnes API 速率限制，请 ${Math.ceil(remaining / 1000)} 秒后再试。`,
+          retryAfterMs: remaining,
+        });
+        return;
+      }
+    }
+  }
+
   if (card.status === "generating") {
     // Allow retry if the card has been stuck in generating for more than 5 minutes.
     const updatedAt = new Date(card.updated_at).getTime();
@@ -556,6 +577,11 @@ router.post("/:cardId/generate", async (req: Request, res: Response) => {
     res.json({ card: serializeCard(updated), videoId: videoResp.video_id });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Generation failed.";
+    console.error(`Generate failed for card ${cardId}:`, {
+      type: card.type,
+      message,
+      stack: err instanceof Error ? err.stack : undefined,
+    });
     updateCard(cardId, {
       status: "failed",
       progress: 0,

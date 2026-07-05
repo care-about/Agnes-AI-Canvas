@@ -29,6 +29,23 @@ export function RightPanel() {
   const { project, selectedCardId, cards, connections, updateCard: updateStoreCard, _updateCard } = useCanvasStore();
   const { addToast } = useToast();
   const [isGenerating, setIsGenerating] = React.useState(false);
+  const [cooldownUntil, setCooldownUntil] = React.useState<number | null>(null);
+
+  const remainingCooldown = React.useMemo(() => {
+    if (!cooldownUntil) return 0;
+    return Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000));
+  }, [cooldownUntil]);
+
+  React.useEffect(() => {
+    if (!cooldownUntil || cooldownUntil <= Date.now()) return;
+    const timer = setInterval(() => {
+      if (Date.now() >= cooldownUntil) {
+        setCooldownUntil(null);
+        clearInterval(timer);
+      }
+    }, 500);
+    return () => clearInterval(timer);
+  }, [cooldownUntil]);
 
   const card = React.useMemo(
     () => cards.find((c) => c.id === selectedCardId) || null,
@@ -137,7 +154,15 @@ export function RightPanel() {
       addToast("生成任务已提交", "success");
     } catch (err) {
       _updateCard(card.id, { status: "failed", progress: 0 });
-      addToast(err instanceof Error ? err.message : "生成失败", "error");
+      const message = err instanceof Error ? err.message : "生成失败";
+      addToast(message, "error");
+
+      // If Agnes rate-limited us, enforce a client-side cooldown to prevent
+      // spamming the API and hitting repeated errors.
+      if (message.includes("429") || message.includes("rate limit") || message.includes("Too Many Requests")) {
+        const cooldownMs = card.type === "video" ? 60_000 : 30_000;
+        setCooldownUntil(Date.now() + cooldownMs);
+      }
     } finally {
       setIsGenerating(false);
     }
@@ -336,15 +361,21 @@ export function RightPanel() {
       <div className="border-t border-border p-4 space-y-2">
         <Button
           onClick={handleGenerate}
-          disabled={isGenerating || card.status === "generating"}
+          disabled={isGenerating || card.status === "generating" || remainingCooldown > 0}
           className="w-full"
         >
           {isGenerating || card.status === "generating" ? (
             <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
+          ) : remainingCooldown > 0 ? (
+            <RefreshCw className="mr-2 h-4 w-4" />
           ) : (
             <Wand2 className="mr-2 h-4 w-4" />
           )}
-          {card.status === "completed" ? "重新生成" : "生成"}
+          {remainingCooldown > 0
+            ? `冷却中 ${remainingCooldown}s`
+            : card.status === "completed"
+            ? "重新生成"
+            : "生成"}
         </Button>
       </div>
     </div>
