@@ -57,6 +57,16 @@ function stripDataUriPrefix(value: string): string {
   return match ? match[1] : value;
 }
 
+function normalizeImageInput(value: string): string {
+  // Agnes Image 2.1 Flash accepts public HTTPS URLs or Data URI Base64.
+  // If we already have one of those, pass it through. Otherwise wrap raw
+  // base64 as a PNG data URI.
+  if (value.startsWith("http") || value.startsWith("data:")) {
+    return value;
+  }
+  return `data:image/png;base64,${value}`;
+}
+
 export class AgnesClient {
   constructor(private readonly apiKey: string) {}
 
@@ -75,13 +85,14 @@ export class AgnesClient {
     // Agnes Image 2.1 Flash docs:
     // - `image` must be an array inside `extra_body`.
     // - `response_format` must be inside `extra_body`, not top-level.
+    // - Array items must be public HTTPS URLs or Data URI Base64.
     const extraBody: Record<string, unknown> = {};
     if (request.extra_body) {
       const extra = { ...request.extra_body };
       if (typeof extra.image === "string") {
-        extraBody.image = [stripDataUriPrefix(extra.image)];
+        extraBody.image = [normalizeImageInput(extra.image)];
       } else if (Array.isArray(extra.image)) {
-        extraBody.image = extra.image.map(stripDataUriPrefix);
+        extraBody.image = extra.image.map(normalizeImageInput);
       }
       // Preserve other extra fields (e.g. strength).
       for (const [key, value] of Object.entries(extra)) {

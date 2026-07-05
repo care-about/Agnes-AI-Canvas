@@ -433,15 +433,15 @@ router.post("/:cardId/generate", async (req: Request, res: Response) => {
         error_message: null,
       });
 
-      let imageValue = resolveIncomingImageDataUri(cardId, parsed.data.imageDataUri);
-      if (imageValue && imageValue.startsWith("http")) {
-        imageValue = await fetchImageAsBase64(imageValue);
-      }
+      // Agnes Image 2.1 Flash accepts public HTTPS URLs and Data URI Base64
+      // directly inside extra_body.image[]. Keep URLs as-is to avoid mime/type
+      // issues from base64 conversion.
+      const imageValue = resolveIncomingImageDataUri(cardId, parsed.data.imageDataUri);
 
       if (NODE_ENV === "development" && imageValue) {
         console.log("Image generation reference image:", {
           length: imageValue.length,
-          preview: imageValue.slice(0, 20),
+          preview: imageValue.slice(0, 50),
         });
       }
 
